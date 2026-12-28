@@ -956,6 +956,13 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 	}
 
+	function hasAtlasData(key:String):Bool
+	{
+		return Paths.fileExists('images/' + key + '.xml', TEXT)
+			|| Paths.fileExists('images/' + key + '.json', TEXT)
+			|| Paths.fileExists('images/' + key + '.txt', TEXT);
+	}
+
 	function setMenuCamera(sprite:FlxSprite)
 	{
 		sprite.cameras = [camMenu];
@@ -1005,7 +1012,14 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		else if (Paths.fileExists('images/' + char.imageFile + '.png', IMAGE))
 		{
 			var split:Array<String> = char.imageFile.split(',');
-			var charFrames:FlxAtlasFrames = Paths.getAtlas(split[0].trim());
+			var mainKey:String = split[0].trim();
+			var charFrames:FlxAtlasFrames = hasAtlasData(mainKey) ? Paths.getAtlas(mainKey) : null;
+
+			if(charFrames == null)
+			{
+				CoolUtil.coolError("The image '" + mainKey + ".png' was found but it has no .xml (or .json / .txt) with the same name next to it.", "JS Engine Anti-Crash Tool");
+				return;
+			}
 
 			if(split.length > 1)
 			{
@@ -1014,7 +1028,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				charFrames.addAtlas(original, true);
 				for (i in 1...split.length)
 				{
-					var extraFrames:FlxAtlasFrames = Paths.getAtlas(split[i].trim());
+					var extraFrames:FlxAtlasFrames = hasAtlasData(split[i].trim()) ? Paths.getAtlas(split[i].trim()) : null;
 					if(extraFrames != null)
 						charFrames.addAtlas(extraFrames, true);
 				}
@@ -1468,11 +1482,15 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		if (data.length > 0)
 		{
+			#if mobile
+			CoolUtil.saveInMods('characters', _char + ".json", data);
+			#else
 			_file = new FileReference();
 			_file.addEventListener(Event.COMPLETE, onSaveComplete);
 			_file.addEventListener(Event.CANCEL, onSaveCancel);
 			_file.addEventListener(IOErrorEvent.IO_ERROR, onSaveError);
 			_file.save(data, _char + ".json");
+			#end
 		}
 	}
 

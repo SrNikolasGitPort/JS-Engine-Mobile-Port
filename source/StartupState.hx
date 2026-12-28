@@ -13,6 +13,32 @@ class StartupState extends MusicBeatState
 	var canAutism = false;
 
 	private var vidSprite:VideoSprite = null;
+
+	var leaving:Bool = false;
+	var introTimer:FlxTimer;
+	var age:Float = 0;
+
+	function goToTitle():Void
+	{
+		if (leaving)
+			return;
+		leaving = true;
+
+		if (introTimer != null)
+			introTimer.cancel();
+		if (logo != null)
+			FlxTween.cancelTweensOf(logo);
+		if (vidSprite != null)
+		{
+			vidSprite.finishCallback = null;
+			vidSprite.onSkip = null;
+		}
+		for (sound in FlxG.sound.list)
+			if (sound != null && sound != FlxG.sound.music)
+				sound.stop();
+
+		FlxG.switchState(TitleState.new);
+	}
 	private function startVideo(name:String, ?library:String = null, ?callback:Void->Void = null, canSkip:Bool = true, loop:Bool = false, playOnLoad:Bool = true)
 	{
 		#if VIDEOS_ALLOWED
@@ -31,12 +57,8 @@ class StartupState extends MusicBeatState
 			vidSprite = new VideoSprite(fileName, false, canSkip, loop);
 
 			// Finish callback
-			function onVideoEnd()
-			{
-				FlxG.switchState(TitleState.new);
-			}
-			vidSprite.finishCallback = (callback != null) ? callback.bind() : onVideoEnd;
-			vidSprite.onSkip = (callback != null) ? callback.bind() : onVideoEnd;
+			vidSprite.finishCallback = (callback != null) ? callback.bind() : goToTitle;
+			vidSprite.onSkip = (callback != null) ? callback.bind() : goToTitle;
 			insert(0, vidSprite);
 
 			if (playOnLoad)
@@ -46,13 +68,15 @@ class StartupState extends MusicBeatState
 		else {
 			FlxG.log.error("Video not found: " + fileName);
 			new FlxTimer().start(0.1, function(tmr:FlxTimer) {
-				doIntro();
+				if (!leaving)
+					doIntro();
 			});
 		}
 		#else
 		FlxG.log.warn('Platform not supported!');
 		new FlxTimer().start(0.1, function(tmr:FlxTimer) {
-			doIntro();
+			if (!leaving)
+				doIntro();
 		});
 		#end
 		return null;
@@ -60,6 +84,9 @@ class StartupState extends MusicBeatState
 
 	override public function create():Void
 	{
+		#if mobile
+		mobilePadMode = NONE;
+		#end
 		if (DateUtils.isChristmas()) //Only triggers if the date is between 12/16 and 12/31
 		{
 			canChristmas = true;
@@ -80,13 +107,13 @@ class StartupState extends MusicBeatState
 		logo.active = true;
 		add(logo);
 
-		skipTxt = new FlxText(0, FlxG.height, 0, 'Press ENTER To Skip', 16);
-		skipTxt.setFormat("Comic Sans MS Bold", 18, FlxColor.WHITE, LEFT, OUTLINE, FlxColor.BLACK);
+		skipTxt = new FlxText(16, FlxG.height, 0, #if mobile 'Tap To Skip' #else 'Press ENTER To Skip' #end, 16);
+		skipTxt.setFormat(#if mobile Paths.font('vcr.ttf') #else "Comic Sans MS Bold" #end, 18, FlxColor.WHITE, LEFT, OUTLINE, FlxColor.BLACK);
 		skipTxt.borderSize = 1.5;
 		skipTxt.antialiasing = true;
 		skipTxt.scrollFactor.set();
 		skipTxt.alpha = 0;
-		skipTxt.y -= skipTxt.textField.textHeight;
+		skipTxt.y -= skipTxt.height + 12;
 		if (vidSprite != null)
 			insert(1, skipTxt);
 		else
@@ -94,19 +121,22 @@ class StartupState extends MusicBeatState
 
 		FlxTween.tween(skipTxt, {alpha: 1}, 1);
 
-		new FlxTimer().start(0.1, function(tmr:FlxTimer) {
-			doIntro();
+		introTimer = new FlxTimer().start(0.1, function(tmr:FlxTimer) {
+			if (!leaving)
+				doIntro();
 		});
 
 		super.create();
 	}
 
 	function onIntroDone(?fadeDelay:Float = 0) {
+		if (leaving)
+			return;
 		FlxTween.tween(logo, {alpha: 0}, 1, {
 			startDelay: fadeDelay,
 			ease: FlxEase.linear,
 			onComplete: function(_) {
-				FlxG.switchState(TitleState.new);
+				goToTitle();
 			}
 		});
 	}
@@ -188,7 +218,10 @@ class StartupState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
-		if (FlxG.keys.justPressed.ENTER) FlxG.switchState(TitleState.new);
+		age += elapsed;
+		final tapped = #if mobile (age > 0.6 && (FlxG.touches.justStarted().length > 0 || controls.BACK)) #else false #end;
+		if (FlxG.keys.justPressed.ENTER || tapped)
+			goToTitle();
 		super.update(elapsed);
 	}
 }

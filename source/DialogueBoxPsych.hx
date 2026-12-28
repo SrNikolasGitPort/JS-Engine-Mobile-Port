@@ -283,6 +283,14 @@ class DialogueBoxPsych extends FlxSpriteGroup
 	{
 		if(ignoreThisFrame) {
 			ignoreThisFrame = false;
+			if(daText != null) {
+				var firstText:String = daText.text;
+				daText.setScale(0.7, 0.7);
+				daText.text = firstText;
+				daText.x = DEFAULT_TEXT_X;
+				daText.y = DEFAULT_TEXT_Y;
+				if(daText.rows > 2) daText.y -= LONG_TEXT_ADD;
+			}
 			super.update(elapsed);
 			return;
 		}
@@ -292,7 +300,7 @@ class DialogueBoxPsych extends FlxSpriteGroup
 			if(bgFade.alpha > 0.5) bgFade.alpha = 0.5;
 
 			var back:Bool = Controls.instance.BACK;
-			if(Controls.instance.ACCEPT || back) {
+			if(Controls.instance.ACCEPT #if mobile || FlxG.touches.justStarted().length > 0 #end || back) {
 				if(!daText.finishedText && !back)
 				{
 					daText.finishText();

@@ -17,6 +17,15 @@ import haxe.Exception;
 class HScript
 {
 	public static var parser:Parser = new Parser();
+
+	static final COMMON_CLASSES:Array<String> = [
+		'Math', 'Std', 'Type', 'Reflect', 'Lambda', 'DateTools', 'haxe.Json', 'sys.io.File', 'sys.FileSystem',
+		'flixel.util.FlxColor', 'flixel.math.FlxMath', 'flixel.math.FlxPoint', 'flixel.math.FlxRect', 'flixel.text.FlxText',
+		'flixel.group.FlxGroup', 'flixel.group.FlxSpriteGroup', 'flixel.FlxObject', 'flixel.FlxBasic', 'flixel.sound.FlxSound',
+		'flixel.util.FlxSort', 'flixel.util.FlxSpriteUtil', 'flixel.util.FlxAxes', 'flixel.addons.effects.FlxTrail',
+		'flixel.addons.display.FlxBackdrop', 'Note', 'StrumNote', 'NoteSplash', 'Song', 'MusicBeatState', 'BGSprite',
+		'psychlua.ModchartSprite', 'psychlua.LuaUtils'
+	];
 	public var interp:Interp;
 	var _parsedCache:Map<String, Expr> = new Map();
 
@@ -65,6 +74,33 @@ class HScript
 		#end
 		interp.variables.set('ShaderFilter', openfl.filters.ShaderFilter);
 		interp.variables.set('StringTools', StringTools);
+
+		for (path in COMMON_CLASSES)
+		{
+			final name = path.substr(path.lastIndexOf('.') + 1);
+			if (!interp.variables.exists(name))
+			{
+				final cls = Type.resolveClass(path);
+				if (cls != null)
+					interp.variables.set(name, cls);
+			}
+		}
+
+		#if SHADERS_ALLOWED
+		interp.variables.set('ShaderLoader', shaders.ShaderLoader);
+		interp.variables.set('ErrorHandledRuntimeShader', shaders.ErrorHandledShader.ErrorHandledRuntimeShader);
+		interp.variables.set('makeShader', function(name:String):Dynamic
+		{
+			if (!ClientPrefs.shaders) return null;
+			final src = shaders.ShaderLoader.load(name);
+			if (src == null)
+			{
+				psychlua.LuaUtils.luaTrace('makeShader | shader "$name" not found (.frag / .vert)', true, false, FlxColor.RED);
+				return null;
+			}
+			return new shaders.ErrorHandledShader.ErrorHandledRuntimeShader(name, src[0], src[1]);
+		});
+		#end
 
 		interp.variables.set('setVar', function(name:String, value:Dynamic)
 		{
@@ -116,7 +152,12 @@ class HScript
 				if(libPackage.length > 0)
 					str = libPackage + '.';
 
-				interp.variables.set(libName, Type.resolveClass(str + libName));
+				{
+					final cls:Dynamic = Type.resolveClass(str + libName);
+					interp.variables.set(libName, cls != null ? cls : Type.resolveEnum(str + libName));
+					if (interp.variables.get(libName) == null)
+						LuaUtils.luaTrace('addHaxeLibrary: class "' + str + libName + '" was not found in this build', false, false, FlxColor.YELLOW);
+				}
 			}
 			catch (e:Dynamic) {
 				FunkinLua.lastCalledScript = parent;
@@ -228,7 +269,12 @@ class HScript
 				if(libPackage.length > 0)
 					str = libPackage + '.';
 
-				funk.hscript.variables.set(libName, Type.resolveClass(str + libName));
+				{
+					final cls:Dynamic = Type.resolveClass(str + libName);
+					funk.hscript.variables.set(libName, cls != null ? cls : Type.resolveEnum(str + libName));
+					if (funk.hscript.variables.get(libName) == null)
+						LuaUtils.luaTrace('addHaxeLibrary: class "' + str + libName + '" was not found in this build', false, false, FlxColor.YELLOW);
+				}
 			}
 			catch (e:Dynamic) {
 				LuaUtils.luaTrace(funk.scriptName + ":" + funk.lastCalledFunction + " - " + e, false, false, FlxColor.RED);

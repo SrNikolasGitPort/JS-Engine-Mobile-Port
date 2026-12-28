@@ -7,6 +7,15 @@ import flixel.input.actions.FlxActionManager;
 import flixel.input.actions.FlxActionSet;
 import flixel.input.gamepad.FlxGamepadInputID;
 import flixel.input.keyboard.FlxKey;
+#if mobile
+import flixel.input.actions.FlxActionInputDigital.FlxActionInputDigitalIFlxInput;
+import mobile.MobileInput;
+import mobile.MobileInput.MobileButtonID;
+#if android
+import flixel.input.actions.FlxActionInputDigital.FlxActionInputDigitalAndroid;
+import flixel.input.android.FlxAndroidKey;
+#end
+#end
 
 enum abstract Action(String) to String from String
 {
@@ -48,11 +57,6 @@ enum Device
 	Gamepad(id:Int);
 }
 
-/**
- * Since, in many cases multiple actions should use similar keys, we don't want the
- * rebinding UI to list every action. ActionBinders are what the user percieves as
- * an input so, for instance, they can't set jump-press and jump-release to different keys.
- */
 enum Control
 {
 	UI_UP;
@@ -78,10 +82,6 @@ enum KeyboardScheme
 	Custom;
 }
 
-/**
- * A list of actions that a player would invoke via some input device.
- * Uses FlxActions to funnel various inputs to a single action.
- */
 class Controls extends FlxActionSet
 {
 	var _ui_up = new FlxActionDigital(Action.UI_UP);
@@ -311,9 +311,42 @@ class Controls extends FlxActionSet
 			byName[action.name] = action;
 
 		setKeyboardScheme(scheme, false);
+		#if mobile
+		addMobileInputs();
+		#end
 
 		instance = this;
 	}
+
+	#if mobile
+	function addMobileInputs():Void
+	{
+		inline function bind(control:Control, id:MobileButtonID)
+		{
+			final input = MobileInput.input(id);
+			forEachBound(control, (action, state) -> action.add(new FlxActionInputDigitalIFlxInput(input, state)));
+		}
+
+		bind(Control.UI_UP, MobileButtonID.UP);
+		bind(Control.UI_DOWN, MobileButtonID.DOWN);
+		bind(Control.UI_LEFT, MobileButtonID.LEFT);
+		bind(Control.UI_RIGHT, MobileButtonID.RIGHT);
+		bind(Control.NOTE_LEFT, MobileButtonID.NOTE_LEFT);
+		bind(Control.NOTE_DOWN, MobileButtonID.NOTE_DOWN);
+		bind(Control.NOTE_UP, MobileButtonID.NOTE_UP);
+		bind(Control.NOTE_RIGHT, MobileButtonID.NOTE_RIGHT);
+		bind(Control.ACCEPT, MobileButtonID.A);
+		bind(Control.BACK, MobileButtonID.B);
+		bind(Control.PAUSE, MobileButtonID.PAUSE);
+		bind(Control.BOT_ENERGY, MobileButtonID.BOT_ENERGY);
+		bind(Control.RESET, MobileButtonID.Y);
+
+		#if android
+		_back.add(new FlxActionInputDigitalAndroid(FlxAndroidKey.BACK, JUST_PRESSED));
+		_pause.add(new FlxActionInputDigitalAndroid(FlxAndroidKey.BACK, JUST_PRESSED));
+		#end
+	}
+	#end
 
 	override function update()
 	{
@@ -337,6 +370,9 @@ class Controls extends FlxActionSet
 		{
 			case KEYBOARD: return '[${(input.inputID : FlxKey)}]';
 			case GAMEPAD: return '(${(input.inputID : FlxGamepadInputID)})';
+			#if mobile
+			case IFLXINPUT_OBJECT | ANDROID: return '[TAP]';
+			#end
 			case device: throw 'unhandled device: $device';
 		}
 	}
@@ -372,12 +408,6 @@ class Controls extends FlxActionSet
 		FlxG.inputs.add(actions);
 	}
 
-	/**
-	 * Calls a function passing each action bound by the specified control
-	 * @param control
-	 * @param func
-	 * @return ->Void)
-	 */
 	function forEachBound(control:Control, func:FlxActionDigital->FlxInputState->Void)
 	{
 		switch (control)
@@ -496,10 +526,6 @@ class Controls extends FlxActionSet
 		}
 	}
 
-	/**
-	 * Sets all actions that pertain to the binder to trigger when the supplied keys are used.
-	 * If binder is a literal you can inline this
-	 */
 	public function bindKeys(control:Control, keys:Array<FlxKey>) {
 		var copyKeys:Array<FlxKey> = keys.copy();
 		for (i in 0...copyKeys.length) {
@@ -678,19 +704,11 @@ class Controls extends FlxActionSet
 		#end
 	}
 
-	/**
-	 * Sets all actions that pertain to the binder to trigger when the supplied keys are used.
-	 * If binder is a literal you can inline this
-	 */
 	public function bindButtons(control:Control, id, buttons)
 	{
 		inline forEachBound(control, (action, state) -> addButtons(action, buttons, state, id));
 	}
 
-	/**
-	 * Sets all actions that pertain to the binder to trigger when the supplied keys are used.
-	 * If binder is a literal you can inline this
-	 */
 	public function unbindButtons(control:Control, gamepadID:Int, buttons)
 	{
 		inline forEachBound(control, (action, _) -> removeButtons(action, gamepadID, buttons));

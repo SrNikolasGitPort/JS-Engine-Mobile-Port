@@ -4,6 +4,23 @@ import Controls;
 import flixel.input.keyboard.FlxKey;
 
 class ClientPrefs { //default settings if it can't find a save file containing your current settings
+	public static var mobilePadAlpha:Float = 0.6;
+	public static var hitboxAlpha:Float = 0.35;
+	public static var hitboxPosition:String = 'Full';
+	public static var hideHitboxHints:Bool = false;
+	public static var hidePauseButton:Bool = false;
+	public static var screensaver:Bool = false;
+	public static var fpsInfoSize:Int = 100;
+	public static var chartEditorInPause:Bool = false;
+	public static var showDeviceInfo:Bool = false;
+	public static var extraButtons:Int = 0;
+	public static var extraPosition:String = 'Bottom';
+	public static var extraKey1:String = 'Space';
+	public static var extraKey2:String = 'E';
+	public static var extraKey3:String = 'Shift';
+	public static var extraKey4:String = 'Enter';
+	public static var mobileScaleMode:String = 'Ratio';
+
 	//Gameplay Settings
 	public static var controllerMode:Bool = false;
 	public static var downScroll:Bool = false;
@@ -30,7 +47,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var oppNoteSplashes:Bool = true;
 	public static var showNPS:Bool = true;
 	public static var showComboInfo:Bool = true;
-	public static var maxSplashLimit:Int = 16;
+	public static var maxSplashLimit:Int = #if mobile 8 #else 16 #end;
 	public static var oppNoteAlpha:Float = 0.65;
 	public static var hideHud:Bool = false;
 	public static var tauntOnGo:Bool = true;
@@ -78,7 +95,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 	public static var lowQuality:Bool = false;
 	public static var globalAntialiasing:Bool = true;
 	public static var shaders:Bool = true;
-	public static var cacheOnGPU:Bool = false;
+	public static var cacheOnGPU:Bool = #if mobile true #else false #end;
 	public static var dynamicSpawnTime:Bool = false;
 	public static var noteSpawnTime:Float = 1;
 	public static var resolution:String = '1280x720';
@@ -326,6 +343,68 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 				Reflect.setField(FlxG.sound, flixelS, flxProp);
 		}
 
+		#if mobile
+		if (FlxG.save.data.windowsFixed != true || !(perfectWindow < sickWindow && sickWindow < goodWindow && goodWindow < badWindow) || perfectWindow > 25)
+		{
+			perfectWindow = 15.0;
+			sickWindow = 45.0;
+			goodWindow = 90.0;
+			badWindow = 135.0;
+			FlxG.save.data.perfectWindow = perfectWindow;
+			FlxG.save.data.sickWindow = sickWindow;
+			FlxG.save.data.goodWindow = goodWindow;
+			FlxG.save.data.badWindow = badWindow;
+			FlxG.save.data.windowsFixed = true;
+			FlxG.save.flush();
+		}
+		if (FlxG.save.data.extraKey2Fixed != true)
+		{
+			if (extraKey2 == 'Ctrl')
+				extraKey2 = 'E';
+			FlxG.save.data.extraKey2Fixed = true;
+			FlxG.save.flush();
+		}
+		mobile.backend.ScreenTimeout.apply();
+
+		if (FlxG.save.data.lowMemoryApplied != true)
+		{
+			if (mobile.backend.DeviceInfo.is32Bit)
+			{
+				cacheOnGPU = true;
+				maxSplashLimit = 4;
+				FlxG.save.data.cacheOnGPU = true;
+				FlxG.save.data.maxSplashLimit = 4;
+			}
+			FlxG.save.data.lowMemoryApplied = true;
+			FlxG.save.flush();
+		}
+		if (FlxG.save.data.gpuCacheFixed != true)
+		{
+			cacheOnGPU = true;
+			FlxG.save.data.cacheOnGPU = true;
+			FlxG.save.data.gpuCacheFixed = true;
+			FlxG.save.flush();
+		}
+		if (FlxG.save.data.refreshApplied != true)
+		{
+			framerate = mobile.backend.DeviceInfo.maxRefreshRate();
+			FlxG.save.data.framerate = framerate;
+			FlxG.save.data.refreshApplied = true;
+			FlxG.save.flush();
+			if (framerate > FlxG.drawFramerate)
+			{
+				FlxG.updateFramerate = framerate;
+				FlxG.drawFramerate = framerate;
+			}
+			else
+			{
+				FlxG.drawFramerate = framerate;
+				FlxG.updateFramerate = framerate;
+			}
+		}
+		controllerMode = true;
+		#end
+
 		#if DISCORD_ALLOWED DiscordClient.check(); #end
 
 		var save:FlxSave = new FlxSave();
@@ -340,6 +419,7 @@ class ClientPrefs { //default settings if it can't find a save file containing y
 			reloadControls();
 		}
 	}
+
 
 	inline public static function getGameplaySetting(name:String, defaultValue:Dynamic):Dynamic {
 		return (gameplaySettings.exists(name) ? gameplaySettings.get(name) : defaultValue);

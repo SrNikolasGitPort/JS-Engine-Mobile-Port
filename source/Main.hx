@@ -1,5 +1,6 @@
 package;
 
+import flixel.FlxState;
 import backend.SSPlugin as ScreenShotPlugin;
 import debug.FPSCounter;
 import backend.FunkinGame;
@@ -12,6 +13,10 @@ import hxgamemode.GamemodeClient;
 #end
 #if (linux || mac)
 import lime.graphics.Image;
+#end
+#if mobile
+import mobile.MobileControls;
+import mobile.backend.StorageUtil;
 #end
 
 typedef GameStruct =
@@ -78,6 +83,11 @@ class Main extends Sprite
   {
     super();
     instance = this;
+    #if mobile
+    StorageUtil.init();
+    #if ios mobile.backend.IosStubs.init(); #end
+    mobile.backend.AndroidLibcShims.init();
+    #end
     CrashHandler.init();
     #if (cpp && windows)
     untyped __cpp__("
@@ -102,7 +112,18 @@ class Main extends Sprite
     ClientPrefs.loadDefaultStuff();
     #if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
 
-    final funkinGame:FunkinGame = new FunkinGame(game.width, game.height, InitState, game.framerate, game.framerate, game.skipSplash, game.startFullscreen);
+    #if mobile
+    final entryState:Class<FlxState> = mobile.states.MobileInitState;
+    #else
+    final entryState:Class<FlxState> = InitState;
+    #end
+    final funkinGame:FunkinGame = new FunkinGame(game.width, game.height, entryState, game.framerate, game.framerate, game.skipSplash, game.startFullscreen);
+    #if mobile
+    FlxG.signals.postStateSwitch.add(MobileControls.onStateSwitched);
+    FlxG.signals.postStateSwitch.add(keepPlaceholder);
+    FlxG.signals.postStateSwitch.add(placeFps);
+    FlxG.signals.gameResized.add((_, _) -> placeFps());
+    #end
     @:privateAccess {
       final soundFrontEnd:flixel.system.frontEnds.SoundFrontEnd = new objects.CustomSoundTray.CustomSoundFrontEnd();
       FlxG.sound = soundFrontEnd;
@@ -119,7 +140,7 @@ class Main extends Sprite
       fpsVar.visible = ClientPrefs.showFPS;
     }
 
-    #if !web
+    #if (!web && !mobile)
     FlxG.plugins.addIfUniqueType(new ScreenShotPlugin());
     #end
 
@@ -149,6 +170,22 @@ class Main extends Sprite
 
       if (FlxG.game != null) resetSpriteCache(FlxG.game);
     });
+  }
+
+  static function placeFps():Void
+  {
+    if (fpsVar != null)
+      fpsVar.fit();
+  }
+
+  static function keepPlaceholder():Void
+  {
+    final placeholder = FlxG.bitmap.add('flixel/images/logo/default.png');
+    if (placeholder != null)
+    {
+      placeholder.persist = true;
+      placeholder.destroyOnNoUse = false;
+    }
   }
 
   public static function getTime():Float

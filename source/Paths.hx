@@ -189,8 +189,19 @@ class Paths
       }
     }
     // run the garbage collector for good measure lmfao
-    compress();
+    collectGarbage();
+  }
+
+  static var lastCollect:Float = -100;
+
+  static function collectGarbage():Void
+  {
+    final now = haxe.Timer.stamp();
+    if (now - lastCollect < 0.75)
+      return;
     gc(true);
+    compress();
+    lastCollect = haxe.Timer.stamp();
   }
 
   // define the locally tracked assets
@@ -217,8 +228,7 @@ class Paths
     // flags everything to be cleared out next unused memory clear
     localTrackedAssets = [];
     openfl.Assets.cache.clear("songs");
-    gc(true);
-    compress();
+    collectGarbage();
   }
 
   public static function freeGraphicsFromMemory()
@@ -278,6 +288,7 @@ class Paths
 
   inline static function destroyGraphic(graphic:FlxGraphic)
   {
+    if (graphic == null || (graphic.key != null && StringTools.startsWith(graphic.key, 'flixel/'))) return;
     // free some gpu memory
     if (graphic != null && graphic.bitmap != null && graphic.bitmap.__texture != null) graphic.bitmap.__texture.dispose();
     FlxG.bitmap.remove(graphic);
@@ -329,8 +340,13 @@ class Paths
         return levelPath;
       }
     }
-    // trace(getPreloadPath(file));
-    return getPreloadPath(file);
+    final preloadPath:String = getPreloadPath(file);
+    if (currentLevel == null && !OpenFlAssets.exists(preloadPath, type))
+    {
+      final sharedPath:String = getLibraryPathForce(file, 'shared');
+      if (OpenFlAssets.exists(sharedPath, type)) return sharedPath;
+    }
+    return preloadPath;
   }
 
   public static inline function readDirectory(path:String):Array<String>
@@ -586,12 +602,11 @@ class Paths
 
       if (bitmap == null)
       {
-        if (!warnedMissingAssets.exists(file))
-        {
-          warnedMissingAssets.set(file, true);
-          trace('oh no its returning null NOOOO ($file)');
-        }
-        return null;
+ 		if (!warnedMissingAssets.exists(file))
+		{
+			warnedMissingAssets.set(file, true);
+		}
+		return null;
       }
     }
 
@@ -901,7 +916,11 @@ class Paths
   // Loads mods.
   inline static public function mods(key:String = '')
   {
+    #if (android || ios)
+    return mobile.backend.StorageUtil.directory + 'mods/' + key;
+    #else
     return 'mods/' + key;
+    #end
   }
 
   // Loads fonts in mods/fonts.
@@ -979,8 +998,8 @@ class Paths
   {
     if (Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
     {
-      var fileToCheck:String = mods(Mods.currentModDirectory + '/' + key);
-      if (FileSystem.exists(fileToCheck))
+      var fileToCheck:String = existingPath(mods(Mods.currentModDirectory + '/' + key));
+      if (fileToCheck != null)
       {
         return fileToCheck;
       }
@@ -988,10 +1007,20 @@ class Paths
 
     for (mod in Mods.getGlobalMods())
     {
-      var fileToCheck:String = mods(mod + '/' + key);
-      if (FileSystem.exists(fileToCheck)) return fileToCheck;
+      var fileToCheck:String = existingPath(mods(mod + '/' + key));
+      if (fileToCheck != null) return fileToCheck;
     }
-    return 'mods/' + key;
+    return existingPath(mods(key)) ?? mods(key);
+  }
+
+  /** `path` if it exists; on Android also the same path with different upper/lower case; otherwise null. */
+  static inline function existingPath(path:String):Null<String>
+  {
+    #if android
+    return mobile.backend.PathCase.resolve(path);
+    #else
+    return FileSystem.exists(path) ? path : null;
+    #end
   }
 
   public static function getBackupFilePath(songPath:String, diff:String):String

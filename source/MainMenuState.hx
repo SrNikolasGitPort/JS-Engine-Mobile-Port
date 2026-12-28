@@ -54,6 +54,9 @@ class MainMenuState extends MusicBeatState
 
   override function create()
   {
+    #if mobile
+    mobilePadMode = MAIN;
+    #end
     MusicBeatState.windowNameSuffix = " - Main Menu";
     Paths.clearStoredMemory();
     Paths.clearUnusedMemory();
@@ -356,15 +359,15 @@ class MainMenuState extends MusicBeatState
                   case 'credits':
                     FlxG.switchState(CreditsState.new);
                   case 'options':
-                    LoadingState.loadAndSwitchState(options.OptionsState.new);
+                    FlxG.switchState(options.OptionsState.new);
                 }
               });
             }
           });
         }
       }
-      #if (desktop) 
-	  else if (FlxG.keys.anyJustPressed(debugKeys))
+      #if (desktop || mobile) 
+	  else if (FlxG.keys.anyJustPressed(debugKeys) || mobileJustPressed(X))
       {
         FlxG.switchState(MasterEditorMenu.new);
       }

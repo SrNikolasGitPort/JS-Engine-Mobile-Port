@@ -448,7 +448,7 @@ class CoolUtil
 	**/
 	public static function coolError(message:Null<String> = null, title:Null<String> = null):Void
 	{
-		#if !linux
+		#if !(linux || mobile)
 		lime.app.Application.current.window.alert(message, title);
 		#else
 		trace(title + " - " + message, ERROR);
@@ -470,6 +470,51 @@ class CoolUtil
 			}
 		});
 		#end
+	}
+
+	#if mobile
+	public static function saveInMods(folder:String, name:String, content:String):Void
+	{
+		var path:String = mobile.backend.StorageUtil.directory + 'mods/';
+		try
+		{
+			for (part in (folder + '/').split('/'))
+			{
+				if (part == '')
+					continue;
+				if (!sys.FileSystem.exists(path))
+					sys.FileSystem.createDirectory(path);
+				path += part + '/';
+			}
+			if (!sys.FileSystem.exists(path))
+				sys.FileSystem.createDirectory(path);
+			sys.io.File.saveContent(path + name, content);
+			toast('Saved at mods/' + folder + '/' + name);
+		}
+		catch (e)
+		{
+			toast('Could not save ' + name);
+		}
+	}
+	#end
+
+	public static function toast(message:String):Void
+	{
+		var text:FlxText = new FlxText(8, 0, 1280, message, 24);
+		text.borderSize = 1.5;
+		text.borderColor = FlxColor.BLACK;
+		text.scrollFactor.set();
+		text.cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
+
+		FlxG.state.add(text);
+
+		FlxTween.tween(text, {alpha: 0, y: 8}, 5, {
+			onComplete: function(_)
+			{
+				FlxG.state.remove(text);
+				text.destroy();
+			}
+		});
 	}
 
 	public static function numberArray(max:Int, ?min = 0):Array<Int>

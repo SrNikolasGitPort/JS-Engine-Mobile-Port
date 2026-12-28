@@ -83,7 +83,8 @@ class FunkinLua {
 			this.modFolder = myFolder[1];
 		#end
 		try{
-			var result:Int = scriptCode != null ? LuaL.dostring(lua, scriptCode) : LuaL.dofile(lua, scriptName);
+			final isHaxeScript:Bool = scriptName.endsWith('.hx');
+			var result:Int = (isHaxeScript || scriptCode != null) ? LuaL.dostring(lua, isHaxeScript ? '' : scriptCode) : LuaL.dofile(lua, scriptName);
 			var resultStr:String = Lua.tostring(lua, result);
 			if(resultStr != null && result != 0) {
 				trace('Error on lua script! ' + resultStr);
@@ -2887,6 +2888,18 @@ class FunkinLua {
 			}
 		}
 
+		#if HSCRIPT_ALLOWED
+		if (scriptName.endsWith('.hx'))
+		{
+			try
+			{
+				HScript.initHaxeModule(this);
+				hscript.execute(sys.io.File.getContent(scriptName));
+			}
+			catch (e:Dynamic)
+				LuaUtils.luaTrace('Error loading Haxe script "$scriptName"\n' + e, true, false, FlxColor.RED);
+		}
+		#end
 		call('onCreate', []);
 		#end
 	}
@@ -3009,41 +3022,11 @@ class FunkinLua {
 			return true;
 		}
 
-		var foldersToCheck:Array<String> = [Paths.mods('shaders/')];
-		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
-			foldersToCheck.insert(0, Paths.mods(Mods.currentModDirectory + '/shaders/'));
-
-		for(mod in Mods.getGlobalMods())
-			foldersToCheck.insert(0, Paths.mods(mod + '/shaders/'));
-
-		for (folder in foldersToCheck)
+		final loaded = shaders.ShaderLoader.load(name);
+		if (loaded != null)
 		{
-			if(FileSystem.exists(folder))
-			{
-				var frag:String = folder + name + '.frag';
-				var vert:String = folder + name + '.vert';
-				var found:Bool = false;
-				if(FileSystem.exists(frag))
-				{
-					frag = File.getContent(frag);
-					found = true;
-				}
-				else frag = null;
-
-				if(FileSystem.exists(vert))
-				{
-					vert = File.getContent(vert);
-					found = true;
-				}
-				else vert = null;
-
-				if(found)
-				{
-					PlayState.instance.runtimeShaders.set(name, [frag, vert]);
-					//trace('Found shader $name!');
-					return true;
-				}
-			}
+			PlayState.instance.runtimeShaders.set(name, loaded);
+			return true;
 		}
 		LuaUtils.luaTrace('Missing shader $name .frag AND .vert files!', false, false, FlxColor.RED);
 		#else
@@ -3212,6 +3195,14 @@ class FunkinLua {
 
 			Lua.getglobal(lua, func);
 			var type:Int = Lua.type(lua, -1);
+
+			#if HSCRIPT_ALLOWED
+			if (type != Lua.TFUNCTION && hscript != null && scriptName.endsWith('.hx') && hscript.variables.exists(func)) {
+				Lua.pop(lua, 1);
+				final haxeResult:Dynamic = hscript.executeFunction(func, args);
+				return haxeResult == null ? Function_Continue : haxeResult;
+			}
+			#end
 
 			if (type != Lua.TFUNCTION) {
 				if (type > Lua.TNIL)

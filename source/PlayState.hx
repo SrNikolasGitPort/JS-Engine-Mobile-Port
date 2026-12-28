@@ -424,6 +424,9 @@ class PlayState extends MusicBeatState
 	private static var _lastLoadedModDirectory:String = '';
 	override public function create()
 	{
+		#if mobile
+		mobileHitbox = true;
+		#end
 		FlxG.mouse.visible = false;
 		//Stops playing on a height that isn't divisible by 2
 		if (ClientPrefs.ffmpegMode && ClientPrefs.resolution != null) {
@@ -531,6 +534,7 @@ class PlayState extends MusicBeatState
 		camHUD.bgColor.alpha = camOther.bgColor.alpha = 0;
 
 		FlxG.cameras.reset(camGame);
+		#if mobile mobile.FullScreenScaleMode.extend(camGame); #end
 		FlxG.cameras.add(camHUD, false);
 		FlxG.cameras.add(camOther, false);
 		grpNoteSplashes = new FlxTypedGroup<NoteSplash>((ClientPrefs.maxSplashLimit != 0 ? ClientPrefs.maxSplashLimit : 10000));
@@ -674,7 +678,7 @@ class PlayState extends MusicBeatState
 			{
 				for (file in FileSystem.readDirectory(folder))
 				{
-					if(file.endsWith('.lua') && !filesPushed.contains(file))
+					if((file.endsWith('.lua') || file.endsWith('.hx')) && !filesPushed.contains(file))
 					{
 						new FunkinLua(folder + file);
 						filesPushed.push(file);
@@ -1215,7 +1219,7 @@ class PlayState extends MusicBeatState
 			{
 				for (file in FileSystem.readDirectory(folder))
 				{
-					if(file.endsWith('.lua') && !filesPushed.contains(file))
+					if((file.endsWith('.lua') || file.endsWith('.hx')) && !filesPushed.contains(file))
 					{
 						new FunkinLua(folder + file);
 						filesPushed.push(file);
@@ -1300,41 +1304,11 @@ class PlayState extends MusicBeatState
 			return true;
 		}
 
-		var foldersToCheck:Array<String> = [Paths.mods('shaders/')];
-		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
-			foldersToCheck.insert(0, Paths.mods(Mods.currentModDirectory + '/shaders/'));
-
-		for(mod in Mods.getGlobalMods())
-			foldersToCheck.insert(0, Paths.mods(mod + '/shaders/'));
-
-		for (folder in foldersToCheck)
+		final loaded = shaders.ShaderLoader.load(name);
+		if (loaded != null)
 		{
-			if(FileSystem.exists(folder))
-			{
-				var frag:String = folder + name + '.frag';
-				var vert:String = folder + name + '.vert';
-				var found:Bool = false;
-				if(FileSystem.exists(frag))
-				{
-					frag = File.getContent(frag);
-					found = true;
-				}
-				else frag = null;
-
-				if (FileSystem.exists(vert))
-				{
-					vert = File.getContent(vert);
-					found = true;
-				}
-				else vert = null;
-
-				if(found)
-				{
-					runtimeShaders.set(name, [frag, vert]);
-					//trace('Found shader $name!');
-					return true;
-				}
-			}
+			runtimeShaders.set(name, loaded);
+			return true;
 		}
 		FlxG.log.warn('Missing shader $name .frag AND .vert files!');
 		return false;
@@ -2831,6 +2805,12 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float)
 	{
+		#if mobile
+		if (mobile.MobileControls.instance != null)
+			mobile.MobileControls.instance.cutsceneMode = inCutscene;
+		if (mobile.MobileControls.instance != null)
+			mobile.MobileControls.instance.touchOnly = psychDialogue != null;
+		#end
 		grpCrossFade.update(elapsed);
 		grpGFCrossFade.update(elapsed);
 		grpBFCrossFade.update(elapsed);
@@ -2906,6 +2886,8 @@ class PlayState extends MusicBeatState
 			energyTxt.text = (botEnergy < 2 ? FlxMath.roundDecimal(botEnergy * 50, 0) + '%' : 'Full');
 			energyTxt.y = (FlxG.height / 1.3) - (botEnergy * 50 * 4);
 		}
+		else if (usingBotEnergy)
+			usingBotEnergy = false;
 
 		if (luaWants('onUpdate')) callOnLuas('onUpdate', [elapsed]);
 		super.update(elapsed);
@@ -2961,7 +2943,13 @@ class PlayState extends MusicBeatState
 		}
 		if(botplayTxt != null && cpuControlled && !botplayUsed) botplayUsed = true;
 
-		if (controls.PAUSE && startedCountdown && canPause && !heyStopTrying)
+		#if android
+		final backPressed = FlxG.android.justPressed.BACK || FlxG.keys.justPressed.ESCAPE;
+		#else
+		final backPressed = false;
+		#end
+
+		if ((controls.PAUSE || backPressed) && startedCountdown && canPause && !heyStopTrying)
 		{
 			final ret:Dynamic = callOnLuas('onPause', null, false);
 			if(ret != FunkinLua.Function_Stop)
@@ -3344,7 +3332,7 @@ class PlayState extends MusicBeatState
 		#end
 	}
 
-	function openChartEditor()
+	public function openChartEditor()
 	{
 		canResync = false;
 		persistentUpdate = false;
@@ -4504,6 +4492,7 @@ class PlayState extends MusicBeatState
 	}
 
 	public var strumsBlocked:Array<Bool> = [];
+
 	private function keyPressed(key:Int):Void
 	{
 		if(cpuControlled || paused || key < 0) return;
@@ -4584,7 +4573,7 @@ class PlayState extends MusicBeatState
 		final key:Int = getKeyFromEvent(eventKey);
 		// trace('Pressed: ' + eventKey);
 
-		if (!ClientPrefs.controllerMode && key > -1)
+		if ((!ClientPrefs.controllerMode) && key > -1)
 			keyReleased(key);
 	}
 
@@ -5691,6 +5680,8 @@ class PlayState extends MusicBeatState
 				return true;
 			}
 		}
+		if (luaFile.endsWith('.lua'))
+			return startLuasOnFolder(luaFile.substr(0, luaFile.length - 4) + '.hx');
 		#elseif sys
 		var luaToLoad:String = Paths.getPreloadPath(luaFile);
 		if(OpenFlAssets.exists(luaToLoad))
@@ -5882,10 +5873,17 @@ class PlayState extends MusicBeatState
 	var curLightEvent:Int = -1;
 
 	public static var process:Process;
+	#if mobile
+	static var avi:mobile.backend.MobileRecorder;
+	static var aviPath:String;
+	#end
 	var ffmpegExists:Bool = false;
 
 	private function initRender(renderPath:String = "assets/gameRenders/", ?prefixName:String = null):Void
 	{
+		#if mobile
+		if (renderPath.startsWith('assets/')) renderPath = mobile.backend.StorageUtil.renderDirectory();
+		#end
 		// Maybe check if it isn't an directory?
 		if (prefixName == null)
 		  prefixName = Paths.formatToSongPath(SONG.song);
@@ -5913,6 +5911,12 @@ class PlayState extends MusicBeatState
 		  trace('Duplicate video found! Adding anti-dupe...');
 		  fileName += '-' + DateUtils.cleanedDate;
 		}
+
+		#if mobile
+		aviPath = fileName + '.mp4';
+		FlxG.autoPause = false;
+		return;
+		#end
 
 		try
 		{
@@ -5949,6 +5953,24 @@ class PlayState extends MusicBeatState
 
 	private function pipeFrame():Void
 	{
+		#if mobile
+		if (avi == null && aviPath == null) return;
+		final frame = lime.app.Application.current.window.readPixels(new lime.math.Rectangle(FlxG.scaleMode.offset.x, FlxG.scaleMode.offset.y, FlxG.scaleMode.gameSize.x, FlxG.scaleMode.gameSize.y));
+		if (frame == null) return;
+		if (frame.height > 720) frame.resize(Std.int(Math.round(frame.width * 720 / frame.height / 16)) * 16, 720);
+		if (avi == null)
+		{
+			try avi = new mobile.backend.MobileRecorder(aviPath, frame.width, frame.height, Std.int(targetFPS))
+			catch (e:Dynamic)
+			{
+				trace('Could not create the video file: ' + e);
+				aviPath = null;
+				return;
+			}
+		}
+		avi.addFrame(frame);
+		return;
+		#end
 		if (!ffmpegExists || process == null)
 			return;
 
@@ -5959,6 +5981,16 @@ class PlayState extends MusicBeatState
 
 	public static function stopRender():Void
 	{
+		#if mobile
+		if (aviPath != null)
+		{
+			if (avi != null) avi.close();
+			avi = null;
+			aviPath = null;
+			FlxG.autoPause = ClientPrefs.autoPause;
+		}
+		return;
+		#end
 		if (!ClientPrefs.ffmpegMode || process == null)
 			return;
 

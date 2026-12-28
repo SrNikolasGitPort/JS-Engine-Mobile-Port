@@ -37,7 +37,7 @@ class Project extends HXProject
 	/**
 	 * The game's name. Used as the default window title.
 	 */
-	static final TITLE:String = "Friday Night Funkin': JS Engine";
+	static final TITLE:String = "FNF': JS Engine";
 
 	/**
 	 * The name of the generated executable file.
@@ -243,11 +243,43 @@ class Project extends HXProject
 		if (isMobile())
 		{
 			this.window.orientation = Orientation.LANDSCAPE;
-			this.window.fullscreen = false;
+			this.window.fullscreen = true;
 			this.window.resizable = false;
 			this.window.width = 0;
 			this.window.height = 0;
+			this.window.vsync = false;
+			this.window.hardware = true;
+			this.window.allowHighDPI = false;
 		}
+
+		if (isAndroid())
+			configureAndroid();
+		if (isIOS())
+			configureIOS();
+	}
+
+	/**
+	 * iOS specific settings. The Render Mode writes MP4 files with AVFoundation, which needs these two.
+	 * (AVFoundation and AudioToolbox are already linked by Lime's template.)
+	 */
+	function configureIOS()
+	{
+		this.dependencies.push(new Dependency("CoreMedia.framework", ""));
+		this.dependencies.push(new Dependency("CoreVideo.framework", ""));
+	}
+
+	/**
+	 * Android specific settings (manifest, SDK levels, permissions).
+	 */
+	function configureAndroid()
+	{
+		this.config.set("android.minimum-sdk-version", 23);
+		this.javaPaths.push("android/java");
+		this.config.set("android.target-sdk-version", 35);
+		this.config.set("android.install-location", "auto");
+
+		for (permission in ["android.permission.WAKE_LOCK", "android.permission.VIBRATE", "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.MANAGE_EXTERNAL_STORAGE"])
+			this.config.push("android.permission", permission);
 	}
 
 	/**
@@ -264,6 +296,10 @@ class Project extends HXProject
 				info('Target Platform: MacOS');
 			case Platform.LINUX:
 				info('Target Platform: Linux');
+			case Platform.ANDROID:
+				info('Target Platform: Android');
+			case Platform.IOS:
+				info('Target Platform: iOS');
 			default:
 				error('Unsupported platform! (got ${target})');
 		}
@@ -275,6 +311,8 @@ class Project extends HXProject
 			{
 				case Architecture.X64:
 					info('Architecture: x64');
+				case Architecture.ARMV7:
+					info('Architecture: ARMv7');
 				case Architecture.ARM64:
 					info('Architecture: ARMx64');
 				case null:
@@ -301,7 +339,7 @@ class Project extends HXProject
 		ACHIEVEMENTS_ALLOWED.apply(this, true);
 		CHECK_FOR_UPDATES.apply(this, true);
 		HSCRIPT_ALLOWED.apply(this, (isDesktop() || isMobile()));
-		DISCORD_ALLOWED.apply(this, (isDesktop() || isMobile()));
+		DISCORD_ALLOWED.apply(this, isDesktop());
 		SHADERS_ALLOWED.apply(this, true);
 		FUNNY_ALLOWED.apply(this, true);
 		// TITLE_SCREEN_EASTER_EGG.apply(this, true);
@@ -313,7 +351,7 @@ class Project extends HXProject
 
 		// Should be true except on MacOS.
 		// File drop doesn't work there.
-		FEATURE_FILE_DROP.apply(this, !isMac());
+		FEATURE_FILE_DROP.apply(this, isDesktop() && !isMac());
 	}
 
 	/**
@@ -328,9 +366,12 @@ class Project extends HXProject
 		setHaxedef("openfl_pool_events");
 
 		// Enable stack trace tracking. Good for debugging but has a (minor) performance impact. (and also the crash handler)
-		setHaxedef("HXCPP_CHECK_POINTER");
-		setHaxedef("HXCPP_STACK_LINE");
-		setHaxedef("HXCPP_STACK_TRACE");
+		if (!isMobile() || isDebug())
+		{
+			setHaxedef("HXCPP_CHECK_POINTER");
+			setHaxedef("HXCPP_STACK_LINE");
+			setHaxedef("HXCPP_STACK_TRACE");
+		}
 		setHaxedef("HXCPP_CATCH_SEGV");
 		if (HSCRIPT_ALLOWED.isEnabled(this))
 			setHaxedef("hscriptPos");
@@ -349,7 +390,7 @@ class Project extends HXProject
         setHaxedef("HXCPP_GC_DYNAMIC_SIZE");
         setHaxedef("HXCPP_CPP17");
         // setHaxedef("HXCPP_ALIGN_ALLOC");
-        setHaxedef("HXCPP_FAST_LINK");
+        if (!isMobile()) setHaxedef("HXCPP_FAST_LINK");
 		// this is part of ShadowEngines HXCPP
 		// should be fine to keep if you don't use it, but makes it so it doesn't use AVX2 (for compatibility reasons)
         setHaxedef("HXCPP_NO_ARCH_LEVEL");
@@ -401,7 +442,7 @@ class Project extends HXProject
 		}
 
 		// setHaxedef("HXCPP_PROFILER");
-		setHaxedef("HXCPP_GC_CHECK_LEAKS"); // Idk if this does anything
+		if (!isMobile()) setHaxedef("HXCPP_GC_CHECK_LEAKS"); // Idk if this does anything
 
 		//Set the max unroll cost of for loops to 1000 unrolls.
 		haxedefs.set("loop-unroll-max-cost", "1000");
@@ -489,13 +530,14 @@ class Project extends HXProject
 		addHaxelib('grig.audio');
 		addHaxelib('funkin.vis');
 		addHaxelib('flixel-animate'); // Texture atlas rendering
-		addHaxelib('hxnativefiledialog');
+		if (isDesktop())
+			addHaxelib('hxnativefiledialog');
 		addHaxelib('tjson');
 
 		if (isDesktop() && DISCORD_ALLOWED.isEnabled(this))
 			addHaxelib('hxdiscord_rpc'); // Discord API
 
-		if (isDesktop() && LUA_ALLOWED.isEnabled(this))
+		if ((isDesktop() || isMobile()) && LUA_ALLOWED.isEnabled(this))
 			addHaxelib('hxluajit'); // Lua API
 
 		if (isDebug() && isCPP())
@@ -504,7 +546,7 @@ class Project extends HXProject
 		if (isLinux() && !isDebug())
 			addHaxelib("hxgamemode");
 
-		if (isDesktop() && VIDEOS_ALLOWED.isEnabled(this))
+		if ((isDesktop() || isMobile()) && VIDEOS_ALLOWED.isEnabled(this))
 			addHaxelib('hxvlc');
 	}
 

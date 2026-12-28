@@ -28,6 +28,10 @@ package backend.utils;
 #include <mach-o/arch.h>
 #include <sys/utsname.h>
 ')
+#else
+@:cppFileCode('
+#include <sys/utsname.h>
+')
 #end
 #end
 @:allow(utils.PlatformUtil)

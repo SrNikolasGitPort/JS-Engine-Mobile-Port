@@ -25,8 +25,19 @@ class MusicBeatSubstate extends FlxSubState
 	inline function get_controls():Controls
 		return PlayerSettings.player1.controls;
 
+	#if mobile
+	var barsChecked:Bool = false;
+	#end
+
 	override function update(elapsed:Float)
 	{
+		#if mobile
+		if (!barsChecked)
+		{
+			barsChecked = true;
+			try mobile.objects.BarBackdrop.widenFlat(this) catch (e) {}
+		}
+		#end
 		if (oldStep != curStep) oldStep = curStep;
 
 		updateCurStep();

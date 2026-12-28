@@ -18,12 +18,27 @@ class FPSCounter extends TextField
   public var memory(get, never):Float;
 
   inline function get_memory():Float
+  {
+    #if mobile
+    return mobile.backend.DeviceInfo.appMemory();
+    #else
     return GetTotalMemory.getCurrentRSS();
+    #end
+  }
 
   var mempeak(get, never):Float;
 
+  var peakSeen:Float = 0;
+  var lastText:String = "";
+
   inline function get_mempeak():Float
+  {
+    #if mobile
+    return peakSeen;
+    #else
     return GetTotalMemory.getPeakRSS();
+    #end
+  }
 
   @:noCompletion private var times:Array<Float>;
   private var deltaTimeout:Float = 0;
@@ -58,7 +73,7 @@ class FPSCounter extends TextField
     });
 
     addEventListener(Event.ADDED_TO_STAGE, (e:Event) -> {
-      if (align == null) align = #if mobile CENTER #else LEFT #end;
+      if (align == null) align = LEFT;
     });
 
     addEventListener(Event.ENTER_FRAME, onEnterFrame);
@@ -120,29 +135,44 @@ class FPSCounter extends TextField
 
   public dynamic function updateText():Void // so people can override it in hscript
   {
-    text = "FPS: " + (ClientPrefs.ffmpegMode ? ClientPrefs.targetFPS : Math.round(currentFPS));
-    if (ClientPrefs.ffmpegMode) text += " (Rendering Mode)";
+    var out = "FPS: " + (ClientPrefs.ffmpegMode ? ClientPrefs.targetFPS : Math.round(currentFPS));
+    if (ClientPrefs.ffmpegMode) out += " (Rendering Mode)";
 
-    if (ClientPrefs.showRamUsage) text += "\nMemory: "
-      + MemoryUtil.formatMemory(memory)
-      + (ClientPrefs.showMaxRamUsage ? " / " + MemoryUtil.formatMemory(mempeak) : "");
+    if (ClientPrefs.showRamUsage)
+    {
+      final used = memory;
+      #if mobile
+      if (used > peakSeen) peakSeen = used;
+      #end
+      out += "\nMemory: " + MemoryUtil.formatMemory(used) + (ClientPrefs.showMaxRamUsage ? " / " + MemoryUtil.formatMemory(mempeak) : "");
+    }
+    #if mobile
+    if (ClientPrefs.showDeviceInfo)
+      out += "\n" + mobile.backend.DeviceInfo.deviceName() + "\n" + mobile.backend.DeviceInfo.systemLabel();
+    #end
     if (ClientPrefs.debugInfo)
     {
-      text += '\nCurrent state: ${Type.getClassName(Type.getClass(FlxG.state))}';
-      if (FlxG.state.subState != null) text += '\nCurrent substate: ${Type.getClassName(Type.getClass(FlxG.state.subState))}';
+      out += '\nCurrent state: ${Type.getClassName(Type.getClass(FlxG.state))}';
+      if (FlxG.state.subState != null) out += '\nCurrent substate: ${Type.getClassName(Type.getClass(FlxG.state.subState))}';
       if (LimeSystem.platformName == LimeSystem.platformVersion
-        || LimeSystem.platformVersion == null) text += '\nOS: ${LimeSystem.platformName}' #if cpp + ' ${PlatformUtil.getArch()}' #end;
-    else
-      text += '\nOS: ${LimeSystem.platformName}' #if cpp + ' ${PlatformUtil.getArch()}' #end + ' - ${LimeSystem.platformVersion}';
+        || LimeSystem.platformVersion == null) out += '\nOS: ${LimeSystem.platformName}' #if cpp + ' ${PlatformUtil.getArch()}' #end;
+      else
+        out += '\nOS: ${LimeSystem.platformName}' #if cpp + ' ${PlatformUtil.getArch()}' #end + ' - ${LimeSystem.platformVersion}';
 
-      text += '\nVersion: ${MainMenuState.psychEngineJSVersion}' #if commit + '(Commit ${MainMenuState.gitCommit})' #end;
+      out += '\nVersion: ${MainMenuState.psychEngineJSVersion}' #if commit + '(Commit ${MainMenuState.gitCommit})' #end;
+    }
+
+    if (out != lastText)
+    {
+      lastText = out;
+      text = out;
     }
   }
 
   @:noCompletion
   private function set_align(val)
   {
-    return align = defaultTextFormat.align = switch (val)
+    align = defaultTextFormat.align = switch (val)
     {
       default:
         this.x = 10;
@@ -159,6 +189,36 @@ class FPSCounter extends TextField
         autoSize = RIGHT;
         RIGHT;
     }
+    fit();
+    return align;
+  }
+
+  var sizeNow:Int = 0;
+
+  /**
+   * Phones: the text is kept after the black bars (never over them), away from the very corner, and its size follows the
+   * height of the screen times the "FPS Info Size" option, so it reads the same on every phone.
+   */
+  public function fit():Void
+  {
+    #if mobile
+    if (stage == null || FlxG.game == null) return;
+    final size = Std.int(Math.max(8, Math.round(stage.stageHeight / 720 * 14 * ClientPrefs.fpsInfoSize / 100)));
+    if (size != sizeNow)
+    {
+      sizeNow = size;
+      final format = defaultTextFormat;
+      format.size = size;
+      format.align = LEFT;
+      defaultTextFormat = format;
+      setTextFormat(format);
+    }
+    if (filters.length == 0) filters = [new openfl.filters.GlowFilter(0x000000, 1, 5, 5, 8, 1)];
+    autoSize = LEFT;
+    final margin = Math.max(6, stage.stageHeight * 0.012);
+    this.x = FlxG.game.x + margin;
+    this.y = FlxG.game.y + margin;
+    #end
   }
 
   public function applyOutline(enabled:Bool = false)

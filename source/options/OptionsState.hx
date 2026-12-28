@@ -21,6 +21,9 @@ class OptionsState extends MusicBeatState
     'Visuals and UI',
     'Gameplay',
     'Misc'
+    #if mobile
+    , 'Mobile Options'
+    #end
   ];
   private var grpOptions:FlxTypedGroup<Alphabet>;
 
@@ -60,6 +63,10 @@ class OptionsState extends MusicBeatState
         LoadingState.loadAndSwitchState(() -> new options.NoteOffsetState());
       case 'Misc':
         openSubState(new options.MiscSettingsSubState());
+      #if mobile
+      case 'Mobile Options':
+        openSubState(new mobile.options.MobileOptionsSubState());
+      #end
     }
   }
 
@@ -70,8 +77,16 @@ class OptionsState extends MusicBeatState
 
   override function create()
   {
-    Paths.clearStoredMemory();
-    Paths.clearUnusedMemory();
+    #if mobile
+    mobilePadMode = FULL;
+    #end
+    #if mobile
+    if (onPlayState)
+    #end
+    {
+      Paths.clearStoredMemory();
+      Paths.clearUnusedMemory();
+    }
     mainCamera = initPsychCamera();
     subCamera = new FlxCamera();
     otherCamera = new FlxCamera();
@@ -132,12 +147,37 @@ class OptionsState extends MusicBeatState
     super.create();
   }
 
+  override function openSubState(SubState:flixel.FlxSubState)
+  {
+    if (subCamera != null)
+      subCamera.visible = false;
+    #if mobile
+    if (Std.isOfType(SubState, NotesSubState))
+      setPad(NOTES);
+    #end
+    super.openSubState(SubState);
+  }
+
   override function closeSubState()
   {
+    if (subCamera != null)
+      subCamera.visible = true;
+    #if mobile
+    if (mobilePadMode == NOTES)
+      setPad(FULL);
+    #end
     super.closeSubState();
     ClientPrefs.saveSettings();
     FlxG.mouse.visible = false;
   }
+
+  #if mobile
+  function setPad(mode:mobile.objects.VirtualPad.PadMode)
+  {
+    mobilePadMode = mode;
+    mobile.MobileControls.reload();
+  }
+  #end
 
   inline function lerpFactor(dist:Float, ?elapsed:Float = -1.0):Float
 	{
