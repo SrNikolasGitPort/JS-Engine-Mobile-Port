@@ -94,7 +94,28 @@ class PsychUIInputText extends FlxSpriteGroup
 		this.text = text;
 
 		FlxG.stage.addEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
+		#if mobile
+		FlxG.stage.window.onTextInput.add(onTextInput);
+		#end
 	}
+
+	#if mobile
+	var _lastTypedChar:Int = 0;
+	var _lastTypedTime:Float = 0;
+
+	function onTextInput(input:String)
+	{
+		if(focusOn != this) return;
+
+		for(i in 0...input.length)
+		{
+			final code:Int = input.charCodeAt(i);
+			if(code == _lastTypedChar && haxe.Timer.stamp() - _lastTypedTime < 0.05) continue;
+			_typeLetter(code);
+		}
+		updateCaret();
+	}
+	#end
 	
 	public var selectIndex:Int = -1;
 	public var caretIndex(default, set):Int = -1;
@@ -398,6 +419,9 @@ class PsychUIInputText extends FlxSpriteGroup
 			if(focusOn.unfocus != null) focusOn.unfocus();
 			focusOn.resetCaret();
 		}
+		#if mobile
+		FlxG.stage.window.textInputEnabled = v != null;
+		#end
 		return (focusOn = v);
 	}
 
@@ -561,6 +585,9 @@ class PsychUIInputText extends FlxSpriteGroup
 		_boundaries = null;
 		if(focusOn == this) focusOn = null;
 		FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
+		#if mobile
+		FlxG.stage.window.onTextInput.remove(onTextInput);
+		#end
 		super.destroy();
 	}
 
@@ -690,6 +717,11 @@ class PsychUIInputText extends FlxSpriteGroup
 		
 		if(selectIndex > -1 && selectIndex != caretIndex)
 			deleteSelection();
+
+		#if mobile
+		_lastTypedChar = charCode;
+		_lastTypedTime = haxe.Timer.stamp();
+		#end
 
 		var letter:String = String.fromCharCode(charCode);
 		letter = filter(letter);
