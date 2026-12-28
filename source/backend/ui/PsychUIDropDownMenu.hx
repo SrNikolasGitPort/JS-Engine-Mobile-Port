@@ -111,6 +111,9 @@ class PsychUIDropDownMenu extends PsychUIInputText
 
 		if(lastFocus != PsychUIInputText.focusOn)
 		{
+			#if mobile
+			dragged = false;
+			#end
 			showDropDown(PsychUIInputText.focusOn == this);
 		}
 		else if(PsychUIInputText.focusOn == this)
@@ -118,9 +121,46 @@ class PsychUIDropDownMenu extends PsychUIInputText
 			var wheel:Int = FlxG.mouse.wheel;
 			if(FlxG.keys.justPressed.UP) wheel++;
 			if(FlxG.keys.justPressed.DOWN) wheel--;
+			#if mobile
+			wheel += dragScroll();
+			#end
 			if(wheel != 0) showDropDown(true, curScroll - wheel, _curFilter);
 		}
 	}
+
+	#if mobile
+	public static var dragged:Bool = false;
+	static final DRAG_THRESHOLD:Float = 8;
+
+	var _dragY:Float = 0;
+	var _dragTravel:Float = 0;
+	var _dragAccum:Float = 0;
+
+	function dragScroll():Int
+	{
+		if(FlxG.mouse.justPressed)
+		{
+			dragged = false;
+			_dragY = FlxG.mouse.screenY;
+			_dragTravel = 0;
+			_dragAccum = 0;
+			return 0;
+		}
+		if(!FlxG.mouse.pressed) return 0;
+
+		final dy:Float = FlxG.mouse.screenY - _dragY;
+		_dragY = FlxG.mouse.screenY;
+		_dragTravel += Math.abs(dy);
+		if(_dragTravel > DRAG_THRESHOLD) dragged = true;
+		if(!dragged) return 0;
+
+		final step:Float = _items.length > 0 ? _items[0].height : 20;
+		_dragAccum += dy;
+		final steps:Int = Std.int(_dragAccum / step);
+		_dragAccum -= steps * step;
+		return steps;
+	}
+	#end
 
 	private function showDropDownClickFix()
 	{
@@ -259,7 +299,11 @@ class PsychUIDropDownItem extends FlxSpriteGroup
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
+		#if mobile
+		if(FlxG.mouse.justMoved || FlxG.mouse.justPressed || FlxG.mouse.justReleased || forceNextUpdate)
+		#else
 		if(FlxG.mouse.justMoved || FlxG.mouse.justPressed || forceNextUpdate)
+		#end
 		{
 			var overlapped:Bool = (FlxG.mouse.overlaps(bg, camera));
 
@@ -269,7 +313,11 @@ class PsychUIDropDownItem extends FlxSpriteGroup
 			bg.alpha = style.bgAlpha;
 			forceNextUpdate = false;
 
+			#if mobile
+			if(overlapped && FlxG.mouse.justReleased && !PsychUIDropDownMenu.dragged)
+			#else
 			if(overlapped && FlxG.mouse.justPressed)
+			#end
 				onClick();
 		}
 		
