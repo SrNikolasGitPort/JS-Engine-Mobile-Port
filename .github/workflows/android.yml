@@ -5,38 +5,16 @@ run-name: APK - ${{ github.event.head_commit.message || github.ref_name }}
 # One APK that contains BOTH 32-bit (armeabi-v7a) and 64-bit (arm64-v8a) code,
 # so the same file installs and runs on old and new phones.
 #
-# Run it by hand from the Actions tab ("Run workflow"). Leave "publish" ticked to also
-# create the GitHub Release (the APK is the only file attached to it).
+# The APK is kept as a build artifact (Actions > the run > android-apk). No release is published.
 
 on:
-  # every push to mobile builds the APK and attaches it to the "MobilePort" release
   push:
     branches:
-      - main
       - Mobile
-    tags:
-      - "v*-mobile"
-      - "MobilePort"
-  # pushing a tag named MobilePort (or v1.0.0-mobile) builds the APK and publishes the release automatically
   workflow_dispatch:
-    inputs:
-      tag_name:
-        description: "Release tag (e.g. v1.0.0-mobile)"
-        required: true
-        default: "v1.0.0-mobile"
-      publish:
-        description: "Publish a GitHub Release with the APK"
-        required: true
-        type: boolean
-        default: true
-      prerelease:
-        description: "Mark the release as a pre-release"
-        required: true
-        type: boolean
-        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   APK_NAME: JS-Android.apk
@@ -222,18 +200,4 @@ jobs:
         with:
           name: android-apk
           path: out/${{ env.APK_NAME }}
-          retention-days: 1
-
-      - name: Move the MobilePort tag to this commit (so "Source code" in the release matches the APK)
-        if: ${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == 'Mobile' }}
-        run: |
-          git tag -f MobilePort "$GITHUB_SHA"
-          git push -f origin refs/tags/MobilePort
-
-      - name: Publish release (APK only)
-        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && (github.ref_type == 'tag' || github.ref_name == 'Mobile' || github.event_name == 'workflow_dispatch') }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (github.event_name == 'workflow_dispatch' && inputs.tag_name || 'MobilePort') }}
-          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
-          files: out/${{ env.APK_NAME }}
+          retention-days: 14

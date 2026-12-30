@@ -11,7 +11,7 @@ on:
     paths: ['.github/workflows/ios.yml', 'source/**', 'assets/**', 'project.hxp']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ios-build-${{ github.ref }}
@@ -93,16 +93,4 @@ jobs:
           name: JS-iOS
           path: JS-iOS.ipa
           if-no-files-found: error
-          retention-days: 1
-
-      # same release as the APK (MobilePort), so both files are downloaded from one page
-      - name: Add the IPA to the MobilePort release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # the Android build creates the release; wait for it if this build finished first
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            gh release view MobilePort >/dev/null 2>&1 && break
-            sleep 30
-          done
-          gh release upload MobilePort JS-iOS.ipa --clobber
+          retention-days: 14
